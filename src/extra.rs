@@ -1,11 +1,14 @@
 //! Generic error, state and context types for parsers
 //! Useful for custom allocation, error handling, context-specific parsers, and more.
 
+use recorder::Recorder;
+
 use super::*;
 
 type DefaultErr = EmptyErr;
 type DefaultState = ();
 type DefaultCtx = ();
+type DefaultRecorder = ();
 
 /// A trait for extra types on a [`Parser`] that control the behavior of certain combinators and output.
 ///
@@ -34,13 +37,18 @@ where
     ///
     /// For examples of using this type, see [`Parser::ignore_with_ctx`], [`Parser::then_with_ctx`] and [`ConfigParser::configure`].
     type Context: 'a;
+    /// A type that "records" the parsing progress.
+    ///
+    /// This is used to allow introspecting the backtracking progress of the library.
+    /// It cannot modify the parser, nor affect any decisions about how the input is parsed.
+    type Recorder: Recorder<'a, I> + 'a;
 }
 
 /// Use all default extra types. See [`ParserExtra`] for more details.
-pub type Default = Full<DefaultErr, DefaultState, DefaultCtx>;
+pub type Default = Full<DefaultErr, DefaultState, DefaultCtx, DefaultRecorder>;
 
 /// Use specified error type, but default other types. See [`ParserExtra`] for more details.
-pub type Err<E> = Full<E, DefaultState, DefaultCtx>;
+pub type Err<E> = Full<E, DefaultState, DefaultCtx, DefaultRecorder>;
 
 /// Use specified state type, but default other types. See [`ParserExtra`] for more details.
 ///
@@ -48,23 +56,28 @@ pub type Err<E> = Full<E, DefaultState, DefaultCtx>;
 /// You can then use `parser().parse_with_state(&mut S)` to parse with a custom state.
 ///
 /// See [`Parser::map_with`] for examples.
-pub type State<S> = Full<DefaultErr, S, DefaultCtx>;
+pub type State<S> = Full<DefaultErr, S, DefaultCtx, DefaultRecorder>;
 
 /// Use specified context type, but default other types. See [`ParserExtra`] for more details.
-pub type Context<C> = Full<DefaultErr, DefaultState, C>;
+pub type Context<C> = Full<DefaultErr, DefaultState, C, DefaultRecorder>;
+
+/// Use specified recorder type, but default other types. See [`ParserExtra`] for more details.
+// pub type Recorder<R> = Full<DefaultErr, DefaultState, DefaultCtx, R>;
 
 /// Specify all extra types. See [`ParserExtra`] for more details.
-pub struct Full<E, S, C>(PhantomData<(E, S, C)>);
+pub struct Full<E, S, C, R>(PhantomData<(E, S, C, R)>);
 
-impl<E, S, C> Sealed for Full<E, S, C> {}
-impl<'a, I, E, S, C> ParserExtra<'a, I> for Full<E, S, C>
+impl<E, S, C, R> Sealed for Full<E, S, C, R> {}
+impl<'a, I, E, S, C, R> ParserExtra<'a, I> for Full<E, S, C, R>
 where
     I: Input<'a>,
     E: Error<'a, I> + 'a,
+    R: Recorder<'a, I> + 'a,
     S: 'a,
     C: 'a,
 {
     type Error = E;
     type State = S;
     type Context = C;
+    type Recorder = R;
 }

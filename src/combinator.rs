@@ -85,7 +85,8 @@ where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
 {
-    type IterState<M: Mode> = (A::IterState<M>, A::Config)
+    type IterState<M: Mode>
+        = (A::IterState<M>, A::Config)
     where
         I: 'a;
 
@@ -158,7 +159,8 @@ where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
 {
-    type IterState<M: Mode> = (A::IterState<M>, A::Config)
+    type IterState<M: Mode>
+        = (A::IterState<M>, A::Config)
     where
         I: 'a;
 
@@ -304,7 +306,8 @@ where
     A: IterParser<'a, I, OA, E>,
     F: Fn(OA) -> O,
 {
-    type IterState<M: Mode> = A::IterState<M>
+    type IterState<M: Mode>
+        = A::IterState<M>
     where
         I: 'a;
 
@@ -375,7 +378,8 @@ where
     A: IterParser<'a, I, OA, E>,
     F: Fn(OA, &mut MapExtra<'a, '_, I, E>) -> O,
 {
-    type IterState<M: Mode> = A::IterState<M>
+    type IterState<M: Mode>
+        = A::IterState<M>
     where
         I: 'a;
 
@@ -453,7 +457,8 @@ where
     F: Fn<OA, Output = O>,
     OA: Tuple,
 {
-    type IterState<M: Mode> = A::IterState<M>
+    type IterState<M: Mode>
+        = A::IterState<M>
     where
         I: 'a;
 
@@ -1014,12 +1019,12 @@ impl<A: Clone, B: Clone, OA, I, E> Clone for IgnoreWithCtx<A, B, OA, I, E> {
 }
 
 impl<'a, I, E, A, B, OA, OB> ParserSealed<'a, I, OB, E>
-    for IgnoreWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA>>
+    for IgnoreWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA, E::Recorder>>
 where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
     A: Parser<'a, I, OA, E>,
-    B: Parser<'a, I, OB, extra::Full<E::Error, E::State, OA>>,
+    B: Parser<'a, I, OB, extra::Full<E::Error, E::State, OA, E::Recorder>>,
     OA: 'a,
 {
     #[inline(always)]
@@ -1032,15 +1037,16 @@ where
 }
 
 impl<'a, I, E, A, B, OA, OB> IterParserSealed<'a, I, OB, E>
-    for IgnoreWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA>>
+    for IgnoreWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA, E::Recorder>>
 where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
     A: Parser<'a, I, OA, E>,
-    B: IterParser<'a, I, OB, extra::Full<E::Error, E::State, OA>>,
+    B: IterParser<'a, I, OB, extra::Full<E::Error, E::State, OA, E::Recorder>>,
     OA: 'a,
 {
-    type IterState<M: Mode> = (OA, B::IterState<M>)
+    type IterState<M: Mode>
+        = (OA, B::IterState<M>)
     where
         I: 'a;
 
@@ -1086,12 +1092,12 @@ impl<A: Clone, B: Clone, OA, I, E> Clone for ThenWithCtx<A, B, OA, I, E> {
 }
 
 impl<'a, I, E, A, B, OA, OB> ParserSealed<'a, I, (OA, OB), E>
-    for ThenWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA>>
+    for ThenWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA, E::Recorder>>
 where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
     A: Parser<'a, I, OA, E>,
-    B: Parser<'a, I, OB, extra::Full<E::Error, E::State, OA>>,
+    B: Parser<'a, I, OB, extra::Full<E::Error, E::State, OA, E::Recorder>>,
     OA: 'a,
 {
     #[inline(always)]
@@ -1105,15 +1111,16 @@ where
 }
 
 impl<'a, I, E, A, B, OA, OB> IterParserSealed<'a, I, OB, E>
-    for ThenWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA>>
+    for ThenWithCtx<A, B, OA, I, extra::Full<E::Error, E::State, OA, E::Recorder>>
 where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
     A: Parser<'a, I, OA, E>,
-    B: IterParser<'a, I, OB, extra::Full<E::Error, E::State, OA>>,
+    B: IterParser<'a, I, OB, extra::Full<E::Error, E::State, OA, E::Recorder>>,
     OA: 'a,
 {
-    type IterState<M: Mode> = (OA, B::IterState<M>)
+    type IterState<M: Mode>
+        = (OA, B::IterState<M>)
     where
         I: 'a;
 
@@ -1159,7 +1166,7 @@ impl<'a, I, O, E, A, Ctx> ParserSealed<'a, I, O, E> for WithCtx<A, Ctx>
 where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
-    A: Parser<'a, I, O, extra::Full<E::Error, E::State, Ctx>>,
+    A: Parser<'a, I, O, extra::Full<E::Error, E::State, Ctx, E::Recorder>>,
     Ctx: 'a,
 {
     #[inline(always)]
@@ -1190,7 +1197,7 @@ impl<'a, I, O, E, A, State> ParserSealed<'a, I, O, E> for WithState<A, State>
 where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
-    A: Parser<'a, I, O, extra::Full<E::Error, State, E::Context>>,
+    A: Parser<'a, I, O, extra::Full<E::Error, State, E::Context, E::Recorder>>,
     State: 'a + Clone,
 {
     #[inline(always)]
@@ -1734,7 +1741,8 @@ where
     A: Parser<'a, I, OA, E>,
     B: Parser<'a, I, OB, E>,
 {
-    type IterState<M: Mode> = usize
+    type IterState<M: Mode>
+        = usize
     where
         I: 'a;
 
@@ -1863,7 +1871,8 @@ where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
 {
-    type IterState<M: Mode> = (usize, A::IterState<M>)
+    type IterState<M: Mode>
+        = (usize, A::IterState<M>)
     where
         I: 'a;
 

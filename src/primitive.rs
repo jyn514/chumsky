@@ -666,7 +666,7 @@ impl<'a, I, O, E, EI, A, F> ParserSealed<'a, I, O, E> for MapCtx<A, EI, F, E>
 where
     I: Input<'a>,
     E: ParserExtra<'a, I>,
-    EI: ParserExtra<'a, I, Error = E::Error, State = E::State>,
+    EI: ParserExtra<'a, I, Error = E::Error, State = E::State, Recorder = E::Recorder>,
     A: Parser<'a, I, O, EI>,
     F: Fn(&E::Context) -> EI::Context,
     EI::Context: 'a,

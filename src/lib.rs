@@ -76,6 +76,7 @@ pub mod number;
 pub mod pratt;
 pub mod primitive;
 mod private;
+pub mod recorder;
 pub mod recovery;
 pub mod recursive;
 #[cfg(feature = "regex")]
@@ -1057,11 +1058,11 @@ pub trait Parser<'a, I: Input<'a>, O, E: ParserExtra<'a, I> = extra::Default>:
     fn ignore_with_ctx<U, P>(
         self,
         then: P,
-    ) -> IgnoreWithCtx<Self, P, O, I, extra::Full<E::Error, E::State, O>>
+    ) -> IgnoreWithCtx<Self, P, O, I, extra::Full<E::Error, E::State, O, E::Recorder>>
     where
         Self: Sized,
         O: 'a,
-        P: Parser<'a, I, U, extra::Full<E::Error, E::State, O>>,
+        P: Parser<'a, I, U, extra::Full<E::Error, E::State, O, E::Recorder>>,
     {
         IgnoreWithCtx {
             parser: self,
@@ -1083,11 +1084,11 @@ pub trait Parser<'a, I: Input<'a>, O, E: ParserExtra<'a, I> = extra::Default>:
     fn then_with_ctx<U, P>(
         self,
         then: P,
-    ) -> ThenWithCtx<Self, P, O, I, extra::Full<E::Error, E::State, O>>
+    ) -> ThenWithCtx<Self, P, O, I, extra::Full<E::Error, E::State, O, E::Recorder>>
     where
         Self: Sized,
         O: 'a,
-        P: Parser<'a, I, U, extra::Full<E::Error, E::State, O>>,
+        P: Parser<'a, I, U, extra::Full<E::Error, E::State, O, E::Recorder>>,
     {
         ThenWithCtx {
             parser: self,
@@ -3173,7 +3174,7 @@ mod tests {
         #[cfg(debug_assertions)]
         fn debug_assert_foldl_with() {
             let mut state = 100;
-            empty::<&str, extra::Full<EmptyErr, i32, ()>>()
+            empty::<&str, extra::Full<EmptyErr, i32, (), ()>>()
                 .foldl_with(empty().to(()).repeated(), |_, _, _| ())
                 .parse_with_state("a+b+c", &mut state);
         }

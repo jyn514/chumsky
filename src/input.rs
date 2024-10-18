@@ -5,6 +5,8 @@
 //! [`Input`] is the primary trait used to feed input data into a chumsky parser. You can create them in a number of
 //! ways: from strings, slices, arrays, etc.
 
+use recorder::Recorder;
+
 pub use crate::stream::{BoxedExactSizeStream, BoxedStream, Stream};
 
 use super::*;
@@ -894,13 +896,14 @@ impl<'a, R: Read + Seek + 'a> ValueInput<'a> for IoInput<R> {
 /// Represents a location in an input that can be rewound to.
 ///
 /// Markers can be created with [`InputRef::save`] and rewound to with [`InputRef::rewind`].
-pub struct Marker<'a, 'parse, I: Input<'a>> {
+pub struct Marker<'a, 'parse, I: Input<'a>, C> {
     pub(crate) offset: I::Offset,
     pub(crate) err_count: usize,
+    pub(crate) user_checkpoint: C,
     phantom: PhantomData<fn(&'parse ()) -> &'parse ()>, // Invariance
 }
 
-impl<'a, 'parse, I: Input<'a>> Marker<'a, 'parse, I> {
+impl<'a, 'parse, I: Input<'a>, C> Marker<'a, 'parse, I, C> {
     /// Get the [`Offset`] that this marker corresponds to.
     pub fn offset(self) -> Offset<'a, 'parse, I> {
         Offset {
@@ -908,13 +911,23 @@ impl<'a, 'parse, I: Input<'a>> Marker<'a, 'parse, I> {
             phantom: PhantomData,
         }
     }
+
+    /// Get the [`SaveMarker`][Recorder::SaveMarker] that this marker corresponds to.
+    pub fn ext_checkpoint(self) -> C {
+        self.user_checkpoint
+    }
 }
 
-impl<'a, 'parse, I: Input<'a>> Copy for Marker<'a, 'parse, I> {}
-impl<'a, 'parse, I: Input<'a>> Clone for Marker<'a, 'parse, I> {
+impl<'a, 'parse, I: Input<'a>, C: Copy> Copy for Marker<'a, 'parse, I, C> {}
+impl<'a, 'parse, I: Input<'a>, C: Clone> Clone for Marker<'a, 'parse, I, C> {
     #[inline(always)]
     fn clone(&self) -> Self {
-        *self
+        Self {
+            user_checkpoint: self.user_checkpoint.clone(),
+            offset: self.offset,
+            err_count: self.err_count,
+            phantom: PhantomData,
+        }
     }
 }
 
@@ -981,6 +994,7 @@ pub(crate) struct InputOwn<'a, 's, I: Input<'a>, E: ParserExtra<'a, I>> {
     pub(crate) errors: Errors<I::Offset, E::Error>,
     pub(crate) state: MaybeMut<'s, E::State>,
     pub(crate) ctx: E::Context,
+    pub(crate) recorder: E::Recorder,
     #[cfg(feature = "memoization")]
     pub(crate) memos: HashMap<(I::Offset, usize), Option<Located<I::Offset, E::Error>>>,
 }
@@ -1001,6 +1015,7 @@ where
             errors: Errors::default(),
             state: MaybeMut::Val(E::State::default()),
             ctx: E::Context::default(),
+            recorder: E::Recorder::default(),
             #[cfg(feature = "memoization")]
             memos: HashMap::default(),
         }
@@ -1015,6 +1030,7 @@ where
             errors: Errors::default(),
             state: MaybeMut::Ref(state),
             ctx: E::Context::default(),
+            recorder: E::Recorder::default(),
             #[cfg(feature = "memoization")]
             memos: HashMap::default(),
         }
@@ -1027,6 +1043,7 @@ where
             errors: &mut self.errors,
             state: &mut self.state,
             ctx: &self.ctx,
+            recorder: &mut self.recorder,
             #[cfg(feature = "memoization")]
             memos: &mut self.memos,
         }
@@ -1043,6 +1060,7 @@ where
             errors: &mut self.errors,
             state: &mut self.state,
             ctx: &self.ctx,
+            recorder: &mut self.recorder,
             #[cfg(feature = "memoization")]
             memos: &mut self.memos,
         }
@@ -1064,6 +1082,7 @@ pub struct InputRef<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> {
     pub(crate) errors: &'parse mut Errors<I::Offset, E::Error>,
     pub(crate) state: &'parse mut E::State,
     pub(crate) ctx: &'parse E::Context,
+    pub(crate) recorder: &'parse mut E::Recorder,
     #[cfg(feature = "memoization")]
     pub(crate) memos: &'parse mut HashMap<(I::Offset, usize), Option<Located<I::Offset, E::Error>>>,
 }
@@ -1077,7 +1096,7 @@ impl<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> InputRef<'a, 'parse, I, E>
     ) -> O
     where
         'parse: 'sub_parse,
-        EM: ParserExtra<'a, I, Error = E::Error, State = E::State>,
+        EM: ParserExtra<'a, I, Error = E::Error, State = E::State, Recorder = E::Recorder>,
     {
         let mut new_inp = InputRef {
             input: self.input,
@@ -1085,6 +1104,7 @@ impl<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> InputRef<'a, 'parse, I, E>
             state: self.state,
             ctx: new_ctx,
             errors: self.errors,
+            recorder: self.recorder,
             #[cfg(feature = "memoization")]
             memos: self.memos,
         };
@@ -1097,7 +1117,9 @@ impl<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> InputRef<'a, 'parse, I, E>
     pub(crate) fn with_state<'sub_parse, S, O>(
         &'sub_parse mut self,
         new_state: &'sub_parse mut S,
-        f: impl FnOnce(&mut InputRef<'a, 'sub_parse, I, extra::Full<E::Error, S, E::Context>>) -> O,
+        f: impl FnOnce(
+            &mut InputRef<'a, 'sub_parse, I, extra::Full<E::Error, S, E::Context, E::Recorder>>,
+        ) -> O,
     ) -> O
     where
         'parse: 'sub_parse,
@@ -1108,6 +1130,7 @@ impl<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> InputRef<'a, 'parse, I, E>
             offset: self.offset,
             state: new_state,
             ctx: self.ctx,
+            recorder: self.recorder,
             errors: self.errors,
             #[cfg(feature = "memoization")]
             memos: self.memos,
@@ -1135,6 +1158,7 @@ impl<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> InputRef<'a, 'parse, I, E>
             input: new_input,
             state: self.state,
             ctx: self.ctx,
+            recorder: self.recorder,
             errors: self.errors,
             #[cfg(feature = "memoization")]
             memos,
@@ -1157,10 +1181,11 @@ impl<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> InputRef<'a, 'parse, I, E>
     ///
     /// You can rewind back to this state later with [`InputRef::rewind`].
     #[inline(always)]
-    pub fn save(&self) -> Marker<'a, 'parse, I> {
+    pub fn save(&self) -> Marker<'a, 'parse, I, <E::Recorder as Recorder<'a, I>>::SaveMarker> {
         Marker {
             offset: self.offset,
             err_count: self.errors.secondary.len(),
+            user_checkpoint: self.recorder.on_save(self.offset),
             phantom: PhantomData,
         }
     }
@@ -1169,9 +1194,13 @@ impl<'a, 'parse, I: Input<'a>, E: ParserExtra<'a, I>> InputRef<'a, 'parse, I, E>
     ///
     /// You can create a marker with which to perform rewinding using [`InputRef::save`].
     #[inline(always)]
-    pub fn rewind(&mut self, marker: Marker<'a, 'parse, I>) {
+    pub fn rewind(
+        &mut self,
+        marker: Marker<'a, 'parse, I, <E::Recorder as Recorder<'a, I>>::SaveMarker>,
+    ) {
         self.errors.secondary.truncate(marker.err_count);
         self.offset = marker.offset;
+        self.recorder.on_rewind(marker);
     }
 
     /// Get a mutable reference to the state associated with the current parse.

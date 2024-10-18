@@ -364,8 +364,23 @@ pub trait Parser<'a, I: Input<'a>, O, E: ParserExtra<'a, I> = extra::Default>:
     where
         I: Input<'a>,
         E::Context: Default,
+        E::Recorder: Default,
     {
-        let mut own = InputOwn::new_state(input, state);
+        self.parse_with_full(input, state, &mut E::Recorder::default())
+    }
+
+    /// TODO: docs
+    fn parse_with_full(
+        &self,
+        input: I,
+        state: &mut E::State,
+        recorder: &mut E::Recorder,
+    ) -> ParseResult<O, E::Error>
+    where
+        I: Input<'a>,
+        E::Context: Default,
+    {
+        let mut own = InputOwn::new_full(input, state, recorder);
         let mut inp = own.as_ref_start();
         let res = self.then_ignore(end()).go::<Emit>(&mut inp);
         let alt = inp.errors.alt.take();
@@ -394,7 +409,7 @@ pub trait Parser<'a, I: Input<'a>, O, E: ParserExtra<'a, I> = extra::Default>:
         E::State: Default,
         E::Context: Default,
     {
-        self.check_with_state(input, &mut E::State::default())
+        self.check_with_state(input, &mut E::State::default(), &mut E::Recorder::default())
     }
 
     /// Parse a stream of tokens, ignoring any output, and returning any errors encountered along the way.
@@ -404,13 +419,18 @@ pub trait Parser<'a, I: Input<'a>, O, E: ParserExtra<'a, I> = extra::Default>:
     ///
     /// Although the signature of this function looks complicated, it's simpler than you think! You can pass a
     /// [`&[T]`], a [`&str`], [`Stream`], or anything implementing [`Input`] to it.
-    fn check_with_state(&self, input: I, state: &mut E::State) -> ParseResult<(), E::Error>
+    fn check_with_state(
+        &self,
+        input: I,
+        state: &mut E::State,
+        recorder: &mut E::Recorder,
+    ) -> ParseResult<(), E::Error>
     where
         Self: Sized,
         I: Input<'a>,
         E::Context: Default,
     {
-        let mut own = InputOwn::new_state(input, state);
+        let mut own = InputOwn::new_full(input, state, recorder);
         let mut inp = own.as_ref_start();
         let res = self.then_ignore(end()).go::<Check>(&mut inp);
         let alt = inp.errors.alt.take();

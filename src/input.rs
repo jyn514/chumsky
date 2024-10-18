@@ -994,7 +994,7 @@ pub(crate) struct InputOwn<'a, 's, I: Input<'a>, E: ParserExtra<'a, I>> {
     pub(crate) errors: Errors<I::Offset, E::Error>,
     pub(crate) state: MaybeMut<'s, E::State>,
     pub(crate) ctx: E::Context,
-    pub(crate) recorder: E::Recorder,
+    pub(crate) recorder: MaybeMut<'s, E::Recorder>,
     #[cfg(feature = "memoization")]
     pub(crate) memos: HashMap<(I::Offset, usize), Option<Located<I::Offset, E::Error>>>,
 }
@@ -1015,13 +1015,17 @@ where
             errors: Errors::default(),
             state: MaybeMut::Val(E::State::default()),
             ctx: E::Context::default(),
-            recorder: E::Recorder::default(),
+            recorder: MaybeMut::Val(E::Recorder::default()),
             #[cfg(feature = "memoization")]
             memos: HashMap::default(),
         }
     }
 
-    pub(crate) fn new_state(input: I, state: &'s mut E::State) -> InputOwn<'a, 's, I, E>
+    pub(crate) fn new_full(
+        input: I,
+        state: &'s mut E::State,
+        recorder: &'s mut E::Recorder,
+    ) -> InputOwn<'a, 's, I, E>
     where
         E::Context: Default,
     {
@@ -1030,7 +1034,7 @@ where
             errors: Errors::default(),
             state: MaybeMut::Ref(state),
             ctx: E::Context::default(),
-            recorder: E::Recorder::default(),
+            recorder: MaybeMut::Ref(recorder),
             #[cfg(feature = "memoization")]
             memos: HashMap::default(),
         }
